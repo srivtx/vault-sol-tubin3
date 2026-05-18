@@ -92,35 +92,13 @@ Screenshot of passing tests:
 | test_withdraw_unauthorized_fails | Random users cannot steal funds |
 | test_vault_flow | Full workflow from start to finish |
 
-## Key Design Decisions
+## Design Notes
 
-### Deposit uses a CPI
+**Deposit** uses a CPI (Cross-Program Invocation) to the System Program because the user is sending SOL from their wallet, which is a normal account owned by the System Program.
 
-When you deposit, we call the System Program's transfer instruction. This works because the user is sending SOL from their wallet (a normal account) to the vault.
+**Withdraw** uses direct lamport manipulation because the vault is a program-owned PDA. The System Program cannot transfer FROM an account that carries data, so our program directly adjusts the lamport balances since it owns the vault account.
 
-### Withdraw uses direct lamport manipulation
-
-When you withdraw, we do NOT call the System Program. Instead we directly add and subtract lamport balances. We have to do this because the vault is a program-owned account that carries data (the 8-byte Anchor discriminator). The System Program refuses to transfer FROM an account that has data.
-
-### Authority check
-
-We use Anchor's `has_one = authority` constraint. This automatically checks that the person calling withdraw is the same person who called initialize. If not, the transaction fails.
-
-## Bugs We Fixed
-
-This project started as a broken beginner vault. Here are the main issues we fixed:
-
-1. **CpiContext::new signature changed in Anchor 1.0** - It now takes a Pubkey instead of AccountInfo. We added `.key()` to get the program ID.
-
-2. **Account space was too small** - The original code allocated 41 bytes but VaultState needs 42 bytes (8 for discriminator + 32 for authority + 1 + 1 for bumps). We added the missing `+ 1`.
-
-3. **Withdraw tried to use System Program CPI** - This fails because the vault account has data. We switched to direct lamport manipulation.
-
-4. **AccountInfo is deprecated** - Anchor 1.0 wants `UncheckedAccount` with a `/// CHECK:` doc comment explaining why no validation is needed.
-
-5. **Test signer flags** - The generated `to_account_metas(None)` did not mark the signer correctly. We built AccountMeta lists manually.
-
-6. **Semicolon after Ok(())** - In Rust, `Ok(());` with a semicolon returns unit instead of Result. We removed the semicolon.
+**Authority check** is enforced by Anchor's `has_one = authority` constraint, which verifies the caller is the same pubkey that initialized the vault.
 
 ## Security
 
